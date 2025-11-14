@@ -1,0 +1,543 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Food Security Data Dashboard</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.plot.ly/plotly-2.31.1.min.js" charset="utf-8"></script>
+    <!-- Configure Tailwind for Inter font -->
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                }
+            }
+        }
+    </script>
+    <style>
+        body { font-family: 'Inter', sans-serif; }
+        .chart-container {
+            min-height: 400px;
+            width: 100%;
+            margin: 20px 0;
+            border-radius: 0.5rem;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -2px rgba(0, 0, 0, 0.1);
+        }
+        /* Custom styling for the table preview */
+        #data-preview table {
+            width: 100%;
+            text-align: left;
+            border-collapse: collapse;
+        }
+        #data-preview thead th {
+            background-color: #1f2937; /* Darker header */
+            color: #f3f4f6;
+            padding: 0.75rem;
+        }
+        #data-preview tbody td {
+            padding: 0.75rem;
+            border-top: 1px solid #e5e7eb;
+        }
+        .text-change-positive { color: #10b981; } /* Emerald */
+        .text-change-negative { color: #ef4444; } /* Red */
+
+        /* Chatbot specific styles */
+        #chat-window {
+            height: 400px;
+            overflow-y: auto;
+            border: 1px solid #e5e7eb;
+            background-color: #f9fafb;
+            padding: 1rem;
+            border-radius: 0.5rem;
+        }
+        .message {
+            margin-bottom: 1rem;
+            padding: 0.5rem 1rem;
+            border-radius: 0.75rem;
+            max-width: 80%;
+        }
+        .user-message {
+            background-color: #3b82f6; /* blue-500 */
+            color: white;
+            margin-left: auto;
+            text-align: right;
+        }
+        .model-message {
+            background-color: #e5e7eb; /* gray-200 */
+            color: #1f2937; /* gray-800 */
+            margin-right: auto;
+            text-align: left;
+        }
+    </style>
+</head>
+<body class="bg-gray-50 min-h-screen p-4 sm:p-8">
+
+    <div class="max-w-7xl mx-auto">
+        <header class="text-center mb-8 p-4 bg-white shadow-lg rounded-xl">
+            <h1 class="text-4xl font-extrabold text-gray-900 mb-2">Food Security & Impact Dashboard</h1>
+            <p class="text-gray-600">Upload data, visualize trends, and run climate/policy simulations.</p>
+        </header>
+
+        <!-- SECTION 1: UPLOAD DATASET -->
+        <section class="mb-8 p-6 bg-white shadow-xl rounded-xl border border-blue-200">
+            <h2 class="text-2xl font-semibold text-gray-800 mb-4">1. Upload Dataset</h2>
+            <form id="upload-form" enctype="multipart/form-data" class="space-y-4">
+                <label for="file-upload" class="block text-sm font-medium text-gray-700">Select CSV File</label>
+                <div class="flex flex-col sm:flex-row space-y-3 sm:space-y-0 sm:space-x-4">
+                    <input type="file" id="file-upload" name="file" accept=".csv" class="block w-full text-sm text-gray-500
+                        file:mr-4 file:py-2 file:px-4
+                        file:rounded-full file:border-0
+                        file:text-sm file:font-semibold
+                        file:bg-blue-50 file:text-blue-700
+                        hover:file:bg-blue-100
+                    ">
+                    <button type="submit" 
+                            id="upload-button" 
+                            class="w-full sm:w-auto px-6 py-2 bg-blue-600 text-white font-semibold rounded-full shadow-md hover:bg-blue-700 transition duration-150 disabled:bg-gray-400">
+                        Upload & Analyze
+                    </button>
+                </div>
+            </form>
+            <div id="message-upload" class="mt-4 text-sm font-medium"></div>
+            <div id="data-preview-container" class="mt-6 hidden">
+                <h3 class="text-lg font-bold text-gray-700 mb-2">Data Preview (First 5 Rows)</h3>
+                <div id="data-preview" class="overflow-x-auto rounded-lg shadow-inner bg-gray-50">
+                    <!-- Data table will be inserted here -->
+                </div>
+                <p id="metric-info" class="text-sm text-gray-500 mt-2"></p>
+            </div>
+        </section>
+
+        <!-- DATA VISUALIZATION (Result of Step 1 - Unnumbered) -->
+        <section id="chart-section" class="mb-8 p-6 bg-white shadow-xl rounded-xl hidden">
+            <h2 class="text-2xl font-semibold text-gray-800 mb-6">Data Visualization Results</h2>
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+                <!-- Charts will be generated here -->
+                <div id="chart-scatter" class="chart-container"></div>
+                <div id="chart-bar" class="chart-container"></div>
+                <div id="chart-pie" class="chart-container"></div>
+                <div id="chart-box" class="chart-container"></div>
+            </div>
+        </section>
+
+        <!-- SECTION 2: SCENARIO SIMULATOR -->
+        <section id="simulation-section" class="p-6 bg-white shadow-xl rounded-xl border border-green-200 mt-8 hidden">
+            <h2 class="text-2xl font-semibold text-gray-800 mb-4">2. Scenario Simulator</h2>
+            <p class="text-gray-600 mb-6">Define global changes to project future Food Security Index (FSI).</p>
+
+            <form id="simulation-form" class="space-y-6">
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                    <!-- Temperature Rise -->
+                    <div class="space-y-2">
+                        <label for="temp-rise" class="block text-sm font-medium text-gray-700">Temperature Rise (°C)</label>
+                        <input type="number" id="temp-rise" name="temp-rise" value="1.0" step="0.1" min="0" max="5" 
+                               class="w-full p-2 border border-gray-300 rounded-lg focus:ring-green-500 focus:border-green-500">
+                        <p class="text-xs text-gray-500">Global average temperature increase (0 to 5°C).</p>
+                    </div>
+
+                    <!-- Rainfall Reduction -->
+                    <div class="space-y-2">
+                        <label for="rainfall-reduction" class="block text-sm font-medium text-gray-700">Rainfall Reduction (%)</label>
+                        <input type="number" id="rainfall-reduction" name="rainfall-reduction" value="0" step="1" min="0" max="50"
+                               class="w-full p-2 border border-gray-300 rounded-lg focus:ring-green-500 focus:border-green-500">
+                        <p class="text-xs text-gray-500">Percentage decrease in average seasonal rainfall (0 to 50%).</p>
+                    </div>
+
+                    <!-- Sustainability Improvement -->
+                    <div class="space-y-2">
+                        <label for="sustainability-improvement" class="block text-sm font-medium text-gray-700">Sustainability Improvement (%)</label>
+                        <input type="number" id="sustainability-improvement" name="sustainability-improvement" value="0" step="1" min="0" max="100"
+                               class="w-full p-2 border border-gray-300 rounded-lg focus:ring-green-500 focus:border-green-500">
+                        <p class="text-xs text-gray-500">Policy/Tech boost in sustainable farming (0 to 100%).</p>
+                    </div>
+                </div>
+
+                <button type="submit" 
+                        id="simulate-button"
+                        class="w-full px-6 py-3 bg-green-600 text-white font-bold text-lg rounded-full shadow-lg hover:bg-green-700 transition duration-150 disabled:bg-gray-400">
+                    Run Scenario
+                </button>
+            </form>
+
+            <!-- Simulation Results -->
+            <div id="simulation-results-container" class="mt-8 pt-6 border-t border-gray-200 hidden">
+                <h3 class="text-xl font-bold text-gray-800 mb-4">Simulation Results</h3>
+                <div id="simulation-summary" class="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-4">
+                    <div class="p-4 bg-yellow-50 rounded-lg border border-yellow-200">
+                        <p class="text-sm font-medium text-gray-500">Avg. Projected FSI</p>
+                        <p id="summary-fsi" class="text-3xl font-extrabold text-yellow-700 mt-1">--</p>
+                    </div>
+                    <div class="p-4 bg-gray-100 rounded-lg border border-gray-200">
+                        <p class="text-sm font-medium text-gray-500">Change from Baseline</p>
+                        <p id="summary-change" class="text-3xl font-extrabold mt-1 text-change-positive">--</p>
+                    </div>
+                    <div class="p-4 bg-gray-100 rounded-lg border border-gray-200">
+                        <p class="text-sm font-medium text-gray-500">Total Risk Factor</p>
+                        <p id="summary-risk" class="text-3xl font-extrabold text-gray-700 mt-1">--</p>
+                    </div>
+                </div>
+                <div id="simulation-chart" class="chart-container bg-gray-800 p-4">
+                    <!-- Projection chart will be inserted here -->
+                </div>
+            </div>
+            <div id="message-simulation" class="mt-4 text-sm font-medium"></div>
+        </section>
+
+        <!-- SECTION 3: AI CHATBOT -->
+        <section id="chatbot-section" class="p-6 bg-white shadow-xl rounded-xl border border-purple-200 mt-8 hidden">
+            <h2 class="text-2xl font-semibold text-gray-800 mb-4">3. AI Chatbot (Ask a Data Analyst)</h2>
+            <p class="text-gray-600 mb-4">
+                Ask questions about global food security, interpret the charts, or get policy recommendations. (Uses real-time web grounding for up-to-date answers).
+            </p>
+            
+            <div id="chat-window" class="h-96 mb-4">
+                <div class="model-message message">Hello! Upload your data in Step 1, run a simulation in Step 2, and then ask me to analyze the trends or offer insights.</div>
+            </div>
+
+            <form id="chat-form" class="flex space-x-3">
+                <input type="text" id="chat-input" placeholder="Type your question here..." 
+                       class="flex-grow p-3 border border-gray-300 rounded-lg focus:ring-purple-500 focus:border-purple-500" disabled>
+                <button type="submit" id="chat-send-button"
+                        class="px-6 py-3 bg-purple-600 text-white font-semibold rounded-lg shadow-md hover:bg-purple-700 transition duration-150 disabled:bg-gray-400" disabled>
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>
+                </button>
+            </form>
+            <div id="message-chatbot" class="mt-4 text-sm font-medium"></div>
+        </section>
+
+        <!-- SECTION 4: GLOBAL IMPACT -->
+        <section id="impact-section" class="p-6 bg-white shadow-xl rounded-xl border border-red-200 mt-8 hidden">
+            <h2 class="text-2xl font-semibold text-gray-800 mb-4">4. Global Food Security Map</h2>
+            <p id="map-summary-text" class="text-gray-600 mb-4">
+                This Choropleth map visualizes the average Food Security Index (FSI) across the countries in your uploaded dataset.
+            </p>
+            <div id="map-chart" class="chart-container bg-gray-800 p-4">
+                <!-- Map will be inserted here -->
+            </div>
+            <div id="message-map" class="mt-4 text-sm font-medium"></div>
+        </section>
+
+    </div>
+
+    <script>
+        // --- DOM Elements ---
+        const uploadForm = document.getElementById('upload-form');
+        const uploadButton = document.getElementById('upload-button');
+        const simulationForm = document.getElementById('simulation-form');
+        const simulateButton = document.getElementById('simulate-button');
+        const messageUpload = document.getElementById('message-upload');
+        const messageSimulation = document.getElementById('message-simulation');
+        const dataPreviewContainer = document.getElementById('data-preview-container');
+        const dataPreview = document.getElementById('data-preview');
+        const chartSection = document.getElementById('chart-section');
+        const simulationResultsContainer = document.getElementById('simulation-results-container');
+        const metricInfo = document.getElementById('metric-info');
+        const mapChartDiv = document.getElementById('map-chart');
+        const mapSummaryText = document.getElementById('map-summary-text');
+        
+        // Chatbot elements
+        const chatbotSection = document.getElementById('chatbot-section');
+        const impactSection = document.getElementById('impact-section');
+        const chatWindow = document.getElementById('chat-window');
+        const chatForm = document.getElementById('chat-form');
+        const chatInput = document.getElementById('chat-input');
+        const chatSendButton = document.getElementById('chat-send-button');
+        const messageChatbot = document.getElementById('message-chatbot');
+
+        // --- API & Config ---
+        const API_UPLOAD_URL = '/upload';
+        const API_SIMULATE_URL = '/simulate';
+        const API_MAP_URL = '/map';
+        
+        // Gemini API Configuration
+        const MODEL_NAME = 'gemini-2.5-flash-preview-09-2025';
+        const GEMINI_API_URL = `https://generativelanguage.googleapis.com/v1beta/models/${MODEL_NAME}:generateContent`;
+        const API_KEY = "AIzaSyAAe_bc5sr_gW89QD4FwLqEvNbaTDyivJA"; // INSERTED API KEY HERE
+
+        // --- Utility Functions ---
+
+        function showMessage(element, text, isError = false) {
+            element.textContent = text;
+            element.className = isError 
+                ? 'mt-4 text-sm font-medium p-3 bg-red-100 text-red-700 rounded-lg' 
+                : 'mt-4 text-sm font-medium p-3 bg-green-100 text-green-700 rounded-lg';
+            if (!text) {
+                element.className = 'mt-4 text-sm font-medium';
+            }
+        }
+
+        function toggleLoading(button, isLoading, originalText = "Analyze") {
+            button.disabled = isLoading;
+            button.textContent = isLoading ? 'Processing...' : originalText;
+        }
+
+        function renderCharts(charts) {
+            Object.keys(charts).forEach(key => {
+                const chartData = charts[key];
+                const graphDiv = document.getElementById(`chart-${key}`);
+                
+                // Clear existing content and create a new plot container
+                graphDiv.innerHTML = `<div id="plotly-${key}" class="w-full h-full"></div>`;
+                
+                const data = JSON.parse(chartData.graphJSON);
+                const config = { responsive: true };
+                
+                Plotly.newPlot(`plotly-${key}`, data.data, data.layout, config);
+
+                // Add description below the chart
+                const description = document.createElement('p');
+                description.className = 'text-center text-sm text-gray-500 mt-1 p-2';
+                description.textContent = chartData.description;
+                graphDiv.appendChild(description);
+            });
+            chartSection.classList.remove('hidden');
+        }
+
+        function addChatMessage(text, sender) {
+            const messageDiv = document.createElement('div');
+            messageDiv.className = `message ${sender}-message`;
+            messageDiv.textContent = text;
+            chatWindow.appendChild(messageDiv);
+            chatWindow.scrollTop = chatWindow.scrollHeight; // Auto scroll to bottom
+        }
+        
+        // --- Feature Implementations ---
+
+        async function fetchMapData() {
+            try {
+                const response = await fetch(API_MAP_URL);
+                const result = await response.json();
+
+                if (!response.ok) {
+                    throw new Error(result.error || 'Map generation failed.');
+                }
+                
+                // 1. Update summary text
+                mapSummaryText.innerHTML = `This Choropleth map visualizes the average Food Security Index (FSI) across the countries in your uploaded dataset. <strong>Average FSI across all countries: ${result.summary_fsi}</strong>.`;
+
+                // 2. Render Map Chart
+                mapChartDiv.innerHTML = `<div id="plotly-map" class="w-full h-full"></div>`;
+                
+                const data = JSON.parse(result.chart);
+                const config = { responsive: true };
+                
+                Plotly.newPlot('plotly-map', data.data, data.layout, config);
+
+            } catch (error) {
+                document.getElementById('message-map').textContent = `Error loading map: ${error.message}`;
+            }
+        }
+
+        async function makeGeminiApiCall(userPrompt) {
+            const systemPrompt = "You are a world-class Food Security Data Analyst. Based on the user's question, use your access to real-time information to provide actionable insights or explain food security trends. Keep your response concise, professional, and directly relevant to the query.";
+            
+            const payload = {
+                contents: [{ parts: [{ text: userPrompt }] }],
+                tools: [{ "google_search": {} }], // Enable grounding for real-time data
+                systemInstruction: {
+                    parts: [{ text: systemPrompt }]
+                },
+            };
+
+            const url = `${GEMINI_API_URL}?key=${API_KEY}`;
+            let response = null;
+            let result = null;
+            const maxRetries = 3;
+            let delay = 1000;
+
+            for (let i = 0; i < maxRetries; i++) {
+                try {
+                    response = await fetch(url, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+
+                    if (response.ok) {
+                        result = await response.json();
+                        break; // Success
+                    } else if (response.status === 429) {
+                        // Too many requests (throttling), retry with exponential backoff
+                        await new Promise(resolve => setTimeout(resolve, delay));
+                        delay *= 2;
+                        if (i === maxRetries - 1) throw new Error("API request failed after multiple retries due to throttling.");
+                    } else {
+                        // Other non-200 errors
+                        const errorBody = await response.text();
+                        throw new Error(`API returned status ${response.status}: ${errorBody}`);
+                    }
+                } catch (error) {
+                    if (i === maxRetries - 1) throw error;
+                    // For connection errors, retry with backoff
+                    await new Promise(resolve => setTimeout(resolve, delay));
+                    delay *= 2;
+                }
+            }
+
+            if (result && result.candidates && result.candidates[0] && result.candidates[0].content.parts[0].text) {
+                return result.candidates[0].content.parts[0].text;
+            } else {
+                return "I apologize, I received an incomplete response from the analysis engine.";
+            }
+        }
+
+        async function handleChatSubmit(e) {
+            e.preventDefault();
+            const userPrompt = chatInput.value.trim();
+            if (!userPrompt) return;
+
+            addChatMessage(userPrompt, 'user');
+            chatInput.value = '';
+            chatInput.disabled = true;
+            chatSendButton.disabled = true;
+
+            const thinkingMessage = document.createElement('div');
+            thinkingMessage.className = 'model-message message bg-gray-300 animate-pulse';
+            thinkingMessage.textContent = 'Analyzing...';
+            chatWindow.appendChild(thinkingMessage);
+            chatWindow.scrollTop = chatWindow.scrollHeight;
+
+            try {
+                const modelResponse = await makeGeminiApiCall(userPrompt);
+                
+                // Replace the 'thinking' message with the actual response
+                thinkingMessage.textContent = modelResponse;
+                thinkingMessage.classList.remove('animate-pulse', 'bg-gray-300');
+                thinkingMessage.classList.add('bg-gray-200');
+
+            } catch (error) {
+                thinkingMessage.textContent = `Error: ${error.message}`;
+                thinkingMessage.classList.remove('animate-pulse', 'bg-gray-300');
+                thinkingMessage.classList.add('bg-red-200');
+            } finally {
+                chatInput.disabled = false;
+                chatSendButton.disabled = false;
+                chatInput.focus();
+                chatWindow.scrollTop = chatWindow.scrollHeight;
+            }
+        }
+        
+        // --- Event Listeners ---
+        
+        chatForm.addEventListener('submit', handleChatSubmit);
+
+        uploadForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            showMessage(messageUpload, '');
+            toggleLoading(uploadButton, true, 'Upload & Analyze');
+            dataPreviewContainer.classList.add('hidden');
+            chartSection.classList.add('hidden');
+            
+            // Hide all other sections until data is loaded
+            document.getElementById('simulation-section').classList.add('hidden');
+            chatbotSection.classList.add('hidden');
+            impactSection.classList.add('hidden');
+            
+            const formData = new FormData(uploadForm);
+
+            try {
+                const response = await fetch(API_UPLOAD_URL, {
+                    method: 'POST',
+                    body: formData
+                });
+
+                const result = await response.json();
+
+                if (!response.ok) {
+                    throw new Error(result.error || 'File upload failed.');
+                }
+
+                // 1. Show Data Preview
+                dataPreview.innerHTML = result.data_preview;
+                dataPreviewContainer.classList.remove('hidden');
+                
+                // 2. Set Metric Info
+                metricInfo.textContent = `Primary Impact Metric Detected: ${result.metric_name}`;
+
+                // 3. Render Charts (Visualization Results)
+                renderCharts(result.charts);
+                
+                // 4. Show numbered sections 2, 3, and 4
+                document.getElementById('simulation-section').classList.remove('hidden');
+                chatbotSection.classList.remove('hidden');
+                impactSection.classList.remove('hidden');
+                
+                // 5. Enable Chatbot and Load Map
+                chatInput.disabled = false;
+                chatSendButton.disabled = false;
+                fetchMapData();
+
+
+                showMessage(messageUpload, 'Data uploaded and analyzed successfully! Scroll down for visualizations, simulation, and AI analysis.');
+
+            } catch (error) {
+                showMessage(messageUpload, `Error: ${error.message}`, true);
+            } finally {
+                toggleLoading(uploadButton, false, 'Upload & Analyze');
+            }
+        });
+
+        simulationForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            showMessage(messageSimulation, '');
+            toggleLoading(simulateButton, true, 'Run Scenario');
+
+            const tempRise = parseFloat(document.getElementById('temp-rise').value);
+            const rainfallReduction = parseFloat(document.getElementById('rainfall-reduction').value);
+            const sustainabilityImprovement = parseFloat(document.getElementById('sustainability-improvement').value);
+
+            const payload = {
+                temp_rise: tempRise,
+                rainfall_reduction: rainfallReduction,
+                sustainability_improvement: sustainabilityImprovement
+            };
+
+            try {
+                const response = await fetch(API_SIMULATE_URL, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+
+                const result = await response.json();
+
+                if (!response.ok) {
+                    throw new Error(result.error || 'Simulation failed.');
+                }
+
+                // 1. Update Summary
+                const changeElement = document.getElementById('summary-change');
+                document.getElementById('summary-fsi').textContent = result.summary.avg_fsi;
+                document.getElementById('summary-risk').textContent = `${result.summary.risk}%`;
+                
+                changeElement.textContent = `${result.summary.change}`;
+                changeElement.className = 'text-3xl font-extrabold mt-1 ' + (
+                    result.summary.change >= 0 ? 'text-change-positive' : 'text-change-negative'
+                );
+
+
+                // 2. Render Simulation Chart
+                const graphDiv = document.getElementById('simulation-chart');
+                graphDiv.innerHTML = `<div id="plotly-projection" class="w-full h-full"></div>`;
+                
+                const data = JSON.parse(result.chart);
+                const config = { responsive: true };
+                
+                Plotly.newPlot('plotly-projection', data.data, data.layout, config);
+
+                simulationResultsContainer.classList.remove('hidden');
+                showMessage(messageSimulation, 'Simulation complete. View projected FSI results below.');
+
+            } catch (error) {
+                showMessage(messageSimulation, `Error: ${error.message}`, true);
+            } finally {
+                toggleLoading(simulateButton, false, 'Run Scenario');
+            }
+        });
+    </script>
+</body>
+</html>
